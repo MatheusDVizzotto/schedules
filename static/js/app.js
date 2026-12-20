@@ -373,6 +373,7 @@ function restoreAssignments() {
     });
 
     updateAssignmentBadges();
+    collapseCardsWithAssignments();
 }
 
 // ── Default times ────────────────────────────────────────────────────────────
@@ -463,7 +464,7 @@ function renderScheduleInterface() {
 
     const selectedMachines = machines.filter(function(m) {
         return selectedMachineRows.has(m.row);
-    });
+    }).sort(function(a, b) { return shortMachineName(a.name).localeCompare(shortMachineName(b.name)); });
 
     if (!selectedMachines.length) {
         container.innerHTML = '<p class="text-muted small py-2">Select machines above to assign workers.</p>';
@@ -479,10 +480,14 @@ function renderScheduleInterface() {
         card.className = 'machine-card mb-3 col-12 col-lg-6';
         card.innerHTML =
             '<div class="card">' +
-              '<div class="card-header">' +
-                '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
+              '<div class="card-header d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="toggleMachineCard(' + machine.row + ')">' +
+                '<div>' +
+                  '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
+                  '<div id="machine-workers-label-' + machine.row + '" style="font-size:0.75rem;color:#dc3545;line-height:1.3;"></div>' +
+                '</div>' +
+                '<i class="fas fa-chevron-down" id="machine-card-chevron-' + machine.row + '"></i>' +
               '</div>' +
-              '<div class="card-body">' +
+              '<div class="card-body" id="machine-card-body-' + machine.row + '" style="display:none;">' +
                 '<h6 class="text-muted mb-3">Assign Workers</h6>' +
                 renderWorkersList(machine) +
                 '<div class="mt-3">' +
@@ -816,6 +821,7 @@ function applyScheduleToInterface(schedule) {
     });
 
     updateAssignmentBadges();
+    collapseCardsWithAssignments();
 }
 
 // ── Save schedule ─────────────────────────────────────────────────────────────
@@ -962,7 +968,32 @@ function updateAssignmentBadges() {
             el.innerHTML = getAssignmentBadge(worker.col);
         });
     });
+    updateMachineWorkerLabels();
     updateWorkerAvailability();
+}
+
+function updateMachineWorkerLabels() {
+    selectedMachineRows.forEach(function(machineRow) {
+        const el = document.getElementById('machine-workers-label-' + machineRow);
+        if (!el) return;
+        const parts = [];
+        document.querySelectorAll('.worker-checkbox[data-machine-row="' + machineRow + '"]:checked').forEach(function(cb) {
+            const wc     = parseInt(cb.dataset.workerCol);
+            const worker = workers.find(function(w) { return w.col === wc; });
+            if (!worker) return;
+            const tsEl   = document.querySelector('.time-start-worker[data-machine-row="' + machineRow + '"][data-worker-col="' + wc + '"]');
+            const tfEl   = document.querySelector('.time-finish-worker[data-machine-row="' + machineRow + '"][data-worker-col="' + wc + '"]');
+            const ts     = tsEl ? getTime(tsEl) : '';
+            const tf     = tfEl ? getTime(tfEl) : '';
+            const time   = (ts && ts !== '--:--' && tf && tf !== '--:--') ? ' (' + fmt12(ts) + '–' + fmt12(tf) + ')' : '';
+            parts.push(escapeHtml(worker.name + time));
+        });
+        if (!parts.length) {
+            el.innerHTML = '<strong>No worker</strong>';
+        } else {
+            el.innerHTML = parts.join(', ');
+        }
+    });
 }
 
 function parseTimeToMinutes(t) {
@@ -1193,6 +1224,34 @@ async function refreshProficiency() {
         icon.classList.remove('fa-spin');
         btn.disabled = false;
     }
+}
+
+// ── Machine card collapse ─────────────────────────────────────────────────────
+
+function toggleMachineCard(machineRow) {
+    const body    = document.getElementById('machine-card-body-' + machineRow);
+    const chevron = document.getElementById('machine-card-chevron-' + machineRow);
+    if (!body) return;
+    const collapsed = body.style.display === 'none';
+    body.style.display = collapsed ? '' : 'none';
+    if (chevron) {
+        chevron.classList.toggle('fa-chevron-up', collapsed);
+        chevron.classList.toggle('fa-chevron-down', !collapsed);
+    }
+}
+
+function collapseCardsWithAssignments() {
+    selectedMachineRows.forEach(function(machineRow) {
+        const hasWorkers = document.querySelector('.worker-checkbox[data-machine-row="' + machineRow + '"]:checked');
+        if (!hasWorkers) return;
+        const body    = document.getElementById('machine-card-body-' + machineRow);
+        const chevron = document.getElementById('machine-card-chevron-' + machineRow);
+        if (body) body.style.display = 'none';
+        if (chevron) {
+            chevron.classList.remove('fa-chevron-up');
+            chevron.classList.add('fa-chevron-down');
+        }
+    });
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────

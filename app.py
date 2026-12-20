@@ -113,7 +113,7 @@ def invalidate_cache():
 _racks_lock = threading.Lock()
 _cached_racks_handler = None
 _cached_racks_at = 0.0
-RACKS_CACHE_TTL = 30  # seconds — shorter to reduce simultaneous memory with master workbook
+RACKS_CACHE_TTL = 30  # seconds — Sheets API; no workbook in memory, cache just avoids file-ID lookups
 
 
 def get_cached_racks_handler():
@@ -122,13 +122,16 @@ def get_cached_racks_handler():
     with _racks_lock:
         now = _time.monotonic()
         if _cached_racks_handler is None or (now - _cached_racks_at) > RACKS_CACHE_TTL:
-            from racks_handler import RacksHandler
-            h = RacksHandler(schedule_file_id=GOOGLE_DRIVE_FILE_ID)
-            h.load()
-            if _cached_racks_handler is not None:
-                _cached_racks_handler.workbook = None
-            _cached_racks_handler = h
-            _cached_racks_at = now
+            import traceback as _tb
+            try:
+                from racks_handler import RacksHandler
+                h = RacksHandler(schedule_file_id=GOOGLE_DRIVE_FILE_ID)
+                h.load()
+                _cached_racks_handler = h
+                _cached_racks_at = now
+            except Exception:
+                print(f"[racks cache] load failed:\n{_tb.format_exc()}", flush=True)
+                raise
         return _cached_racks_handler
 
 
@@ -142,8 +145,6 @@ def invalidate_racks_cache():
     """Force the next rack read to re-download from Google Drive."""
     global _cached_racks_handler, _cached_racks_at
     with _racks_lock:
-        if _cached_racks_handler is not None:
-            _cached_racks_handler.workbook = None
         _cached_racks_handler = None
         _cached_racks_at = 0.0
 
@@ -819,20 +820,12 @@ def add_rack_location():
 def get_racks_config():
     try:
         handler = get_cached_racks_handler()
-        if handler.needs_config_seed():
-            fresh = get_rack_handler()
-            fresh.load()
-            fresh.seed_config_if_needed()
-            fresh.close()
-            invalidate_racks_cache()
-            handler = get_cached_racks_handler()
-        return jsonify({
-            'success':    True,
-            'types':      handler.get_config_types(),
-            'dimensions': handler.get_config_dimensions(),
-            'units':      handler.get_config_units(),
-        })
+        handler.seed_config_if_needed()   # no-op if already seeded; batched if not
+        config = handler.get_all_config() # single batchGet for all 7 config sheets
+        return jsonify({'success': True, **config})
     except Exception as e:
+        import traceback
+        print(f"Error in get_racks_config:\n{traceback.format_exc()}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
@@ -1003,6 +996,242 @@ def delete_config_unit():
         handler.close()
         invalidate_racks_cache()
         return jsonify({'success': True, 'units': units})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# API – Racks Config — Statuses
+# ---------------------------------------------------------------------------
+
+@app.route('/api/racks/config/statuses', methods=['POST'])
+@login_required
+def add_config_status():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        statuses = handler.add_config_status(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'statuses': statuses})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/statuses/update', methods=['POST'])
+@login_required
+def update_config_status():
+    try:
+        data = request.get_json()
+        if not data or not data.get('old_name') or not data.get('new_name'):
+            return jsonify({'success': False, 'error': 'old_name and new_name are required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        statuses = handler.update_config_status(data['old_name'], data['new_name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'statuses': statuses})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/statuses/delete', methods=['POST'])
+@login_required
+def delete_config_status():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        statuses = handler.delete_config_status(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'statuses': statuses})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# API – Racks Config — Next Locations
+# ---------------------------------------------------------------------------
+
+@app.route('/api/racks/config/next-locations', methods=['POST'])
+@login_required
+def add_config_next_location():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.add_config_next_location(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'next_locations': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/next-locations/update', methods=['POST'])
+@login_required
+def update_config_next_location():
+    try:
+        data = request.get_json()
+        if not data or not data.get('old_name') or not data.get('new_name'):
+            return jsonify({'success': False, 'error': 'old_name and new_name are required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.update_config_next_location(data['old_name'], data['new_name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'next_locations': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/next-locations/delete', methods=['POST'])
+@login_required
+def delete_config_next_location():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.delete_config_next_location(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'next_locations': items})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# API – Racks Config — Notes
+# ---------------------------------------------------------------------------
+
+@app.route('/api/racks/config/notes', methods=['POST'])
+@login_required
+def add_config_note():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.add_config_note(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'notes': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/notes/update', methods=['POST'])
+@login_required
+def update_config_note():
+    try:
+        data = request.get_json()
+        if not data or not data.get('old_name') or not data.get('new_name'):
+            return jsonify({'success': False, 'error': 'old_name and new_name are required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.update_config_note(data['old_name'], data['new_name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'notes': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/notes/delete', methods=['POST'])
+@login_required
+def delete_config_note():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.delete_config_note(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'notes': items})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# API – Racks Config — Customers
+# ---------------------------------------------------------------------------
+
+@app.route('/api/racks/config/customers', methods=['POST'])
+@login_required
+def add_config_customer():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.add_config_customer(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'customers': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/customers/update', methods=['POST'])
+@login_required
+def update_config_customer():
+    try:
+        data = request.get_json()
+        if not data or not data.get('old_name') or not data.get('new_name'):
+            return jsonify({'success': False, 'error': 'old_name and new_name are required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.update_config_customer(data['old_name'], data['new_name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'customers': items})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/racks/config/customers/delete', methods=['POST'])
+@login_required
+def delete_config_customer():
+    try:
+        data = request.get_json()
+        if not data or not data.get('name'):
+            return jsonify({'success': False, 'error': 'name is required'}), 400
+        handler = get_rack_handler()
+        handler.load()
+        items = handler.delete_config_customer(data['name'])
+        handler.close()
+        invalidate_racks_cache()
+        return jsonify({'success': True, 'customers': items})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
