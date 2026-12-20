@@ -464,7 +464,7 @@ function renderScheduleInterface() {
 
     const selectedMachines = machines.filter(function(m) {
         return selectedMachineRows.has(m.row);
-    }).sort(function(a, b) { return a.name.localeCompare(b.name); });
+    }).sort(function(a, b) { return shortMachineName(a.name).localeCompare(shortMachineName(b.name)); });
 
     if (!selectedMachines.length) {
         container.innerHTML = '<p class="text-muted small py-2">Select machines above to assign workers.</p>';
