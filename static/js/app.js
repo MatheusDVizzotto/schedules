@@ -477,9 +477,9 @@ function renderScheduleInterface() {
 
     selectedMachines.forEach(function(machine) {
         const card = document.createElement('div');
-        card.className = 'machine-card mb-3 col-12 col-lg-6';
+        card.className = 'machine-card mb-3 col-12';
         card.innerHTML =
-            '<div class="card">' +
+            '<div class="card" style="max-width:80%;">' +
               '<div class="card-header d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="toggleMachineCard(' + machine.row + ')">' +
                 '<div>' +
                   '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
