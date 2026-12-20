@@ -481,7 +481,10 @@ function renderScheduleInterface() {
         card.innerHTML =
             '<div class="card">' +
               '<div class="card-header d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="toggleMachineCard(' + machine.row + ')">' +
-                '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
+                '<div>' +
+                  '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
+                  '<div id="machine-workers-label-' + machine.row + '" style="font-size:0.75rem;color:#dc3545;line-height:1.3;"></div>' +
+                '</div>' +
                 '<i class="fas fa-chevron-down" id="machine-card-chevron-' + machine.row + '"></i>' +
               '</div>' +
               '<div class="card-body" id="machine-card-body-' + machine.row + '" style="display:none;">' +
@@ -965,7 +968,22 @@ function updateAssignmentBadges() {
             el.innerHTML = getAssignmentBadge(worker.col);
         });
     });
+    updateMachineWorkerLabels();
     updateWorkerAvailability();
+}
+
+function updateMachineWorkerLabels() {
+    selectedMachineRows.forEach(function(machineRow) {
+        const el = document.getElementById('machine-workers-label-' + machineRow);
+        if (!el) return;
+        const names = [];
+        document.querySelectorAll('.worker-checkbox[data-machine-row="' + machineRow + '"]:checked').forEach(function(cb) {
+            const wc     = parseInt(cb.dataset.workerCol);
+            const worker = workers.find(function(w) { return w.col === wc; });
+            if (worker) names.push(worker.name);
+        });
+        el.textContent = names.join(', ');
+    });
 }
 
 function parseTimeToMinutes(t) {
