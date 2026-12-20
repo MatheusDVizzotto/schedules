@@ -482,9 +482,9 @@ function renderScheduleInterface() {
             '<div class="card">' +
               '<div class="card-header d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="toggleMachineCard(' + machine.row + ')">' +
                 '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
-                '<i class="fas fa-chevron-up" id="machine-card-chevron-' + machine.row + '"></i>' +
+                '<i class="fas fa-chevron-down" id="machine-card-chevron-' + machine.row + '"></i>' +
               '</div>' +
-              '<div class="card-body" id="machine-card-body-' + machine.row + '">' +
+              '<div class="card-body" id="machine-card-body-' + machine.row + '" style="display:none;">' +
                 '<h6 class="text-muted mb-3">Assign Workers</h6>' +
                 renderWorkersList(machine) +
                 '<div class="mt-3">' +
