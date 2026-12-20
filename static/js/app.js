@@ -976,13 +976,23 @@ function updateMachineWorkerLabels() {
     selectedMachineRows.forEach(function(machineRow) {
         const el = document.getElementById('machine-workers-label-' + machineRow);
         if (!el) return;
-        const names = [];
+        const parts = [];
         document.querySelectorAll('.worker-checkbox[data-machine-row="' + machineRow + '"]:checked').forEach(function(cb) {
             const wc     = parseInt(cb.dataset.workerCol);
             const worker = workers.find(function(w) { return w.col === wc; });
-            if (worker) names.push(worker.name);
+            if (!worker) return;
+            const tsEl   = document.querySelector('.time-start-worker[data-machine-row="' + machineRow + '"][data-worker-col="' + wc + '"]');
+            const tfEl   = document.querySelector('.time-finish-worker[data-machine-row="' + machineRow + '"][data-worker-col="' + wc + '"]');
+            const ts     = tsEl ? getTime(tsEl) : '';
+            const tf     = tfEl ? getTime(tfEl) : '';
+            const time   = (ts && ts !== '--:--' && tf && tf !== '--:--') ? ' (' + fmt12(ts) + '–' + fmt12(tf) + ')' : '';
+            parts.push(escapeHtml(worker.name + time));
         });
-        el.textContent = names.join(', ');
+        if (!parts.length) {
+            el.innerHTML = '<strong>No worker</strong>';
+        } else {
+            el.innerHTML = parts.join(', ');
+        }
     });
 }
 
