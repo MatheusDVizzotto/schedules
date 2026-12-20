@@ -373,6 +373,7 @@ function restoreAssignments() {
     });
 
     updateAssignmentBadges();
+    collapseCardsWithAssignments();
 }
 
 // ── Default times ────────────────────────────────────────────────────────────
@@ -479,10 +480,11 @@ function renderScheduleInterface() {
         card.className = 'machine-card mb-3 col-12 col-lg-6';
         card.innerHTML =
             '<div class="card">' +
-              '<div class="card-header">' +
+              '<div class="card-header d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="toggleMachineCard(' + machine.row + ')">' +
                 '<strong>' + escapeHtml(shortMachineName(machine.name)) + '</strong>' +
+                '<i class="fas fa-chevron-up" id="machine-card-chevron-' + machine.row + '"></i>' +
               '</div>' +
-              '<div class="card-body">' +
+              '<div class="card-body" id="machine-card-body-' + machine.row + '">' +
                 '<h6 class="text-muted mb-3">Assign Workers</h6>' +
                 renderWorkersList(machine) +
                 '<div class="mt-3">' +
@@ -816,6 +818,7 @@ function applyScheduleToInterface(schedule) {
     });
 
     updateAssignmentBadges();
+    collapseCardsWithAssignments();
 }
 
 // ── Save schedule ─────────────────────────────────────────────────────────────
@@ -1193,6 +1196,34 @@ async function refreshProficiency() {
         icon.classList.remove('fa-spin');
         btn.disabled = false;
     }
+}
+
+// ── Machine card collapse ─────────────────────────────────────────────────────
+
+function toggleMachineCard(machineRow) {
+    const body    = document.getElementById('machine-card-body-' + machineRow);
+    const chevron = document.getElementById('machine-card-chevron-' + machineRow);
+    if (!body) return;
+    const collapsed = body.style.display === 'none';
+    body.style.display = collapsed ? '' : 'none';
+    if (chevron) {
+        chevron.classList.toggle('fa-chevron-up', collapsed);
+        chevron.classList.toggle('fa-chevron-down', !collapsed);
+    }
+}
+
+function collapseCardsWithAssignments() {
+    selectedMachineRows.forEach(function(machineRow) {
+        const hasWorkers = document.querySelector('.worker-checkbox[data-machine-row="' + machineRow + '"]:checked');
+        if (!hasWorkers) return;
+        const body    = document.getElementById('machine-card-body-' + machineRow);
+        const chevron = document.getElementById('machine-card-chevron-' + machineRow);
+        if (body) body.style.display = 'none';
+        if (chevron) {
+            chevron.classList.remove('fa-chevron-up');
+            chevron.classList.add('fa-chevron-down');
+        }
+    });
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
